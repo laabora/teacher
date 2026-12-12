@@ -13,7 +13,7 @@
      سيب القيمتين فاضيتين للتشغيل المحلي (بيانات المتصفح).
      لما تحط رابط المشروع والمفتاح العام، الموقع بيقرا ويكتب على
      Supabase، فالطلاب والمدرس بيشوفوا نفس البيانات من أي جهاز. */
-  var CLOUD = { url: '', key: '' };
+  var CLOUD = { url: 'https://yhhjdqwevixxjwwrbdff.supabase.co', key: 'sb_publishable_YnpLocwMtjQhHeSi0MJxvA_-d6u7FSM' };
 
   var KEY = 'montada_sharif_db_v1';
   var SKEY = 'montada_sharif_session_v1';
