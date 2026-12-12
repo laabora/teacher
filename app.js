@@ -582,5 +582,12 @@
   window.addEventListener('storage', function (e) {
     if (e && e.key === 'montada_sharif_db_v1') { A.reload(); render(); }
   });
-  render();
+
+  function safeRender() {
+    var el = document.activeElement;
+    if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    render();
+  }
+
+  A.init(safeRender);
 })();
