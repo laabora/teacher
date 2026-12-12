@@ -9,6 +9,12 @@
 (function () {
   'use strict';
 
+  /* ---------------- إعداد قاعدة البيانات المشتركة ----------------
+     سيب القيمتين فاضيتين للتشغيل المحلي (بيانات المتصفح).
+     لما تحط رابط المشروع والمفتاح العام، الموقع بيقرا ويكتب على
+     Supabase، فالطلاب والمدرس بيشوفوا نفس البيانات من أي جهاز. */
+  var CLOUD = { url: '', key: '' };
+
   var KEY = 'montada_sharif_db_v1';
   var SKEY = 'montada_sharif_session_v1';
   var DAY = 86400000;
@@ -188,7 +194,8 @@
   }
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) {}
+    persistLocal();
+    push();
   }
 
   /* مزامنة بين التابات: لو المدرس فعّل اشتراك في تاب تاني،
@@ -568,8 +575,237 @@
     return fmtDate(ts);
   }
 
+
+  /* ---------------- طبقة قاعدة البيانات المشتركة (Supabase REST) ---------------- */
+  var TABLES = ['teacher', 'plans', 'courses', 'lessons', 'quizzes', 'students', 'progress', 'attempts', 'requests'];
+  var pushed = null;
+  var booted = false;
+
+  function cloudOn() { return !!(CLOUD.url && CLOUD.key); }
+
+  function rest(path, opts) {
+    opts = opts || {};
+    var headers = {
+      'apikey': CLOUD.key,
+      'Authorization': 'Bearer ' + CLOUD.key,
+      'Content-Type': 'application/json'
+    };
+    if (opts.prefer) headers['Prefer'] = opts.prefer;
+    return fetch(CLOUD.url.replace(/\/+$/, '') + '/rest/v1/' + path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).then(function (r) {
+      if (!r.ok) {
+        return r.text().then(function (t) {
+          throw new Error('supabase ' + r.status + ' ' + String(t).slice(0, 180));
+        });
+      }
+      return r.text();
+    }).then(function (t) { return t ? JSON.parse(t) : null; });
+  }
+
+  function persistLocal() {
+    try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) {}
+  }
+
+  function byPos(a, b) { return (a.position || 0) - (b.position || 0); }
+
+  function toRows(db) {
+    var rows = {
+      teacher: [{
+        id: db.teacher.id, name: db.teacher.name, subject: db.teacher.subject,
+        grade: db.teacher.grade, headline: db.teacher.headline, bio: db.teacher.bio,
+        years: db.teacher.years, phone: db.teacher.phone, password: db.teacher.password,
+        vodafone: db.teacher.vodafone, instapay: db.teacher.instapay, whatsapp: db.teacher.whatsapp
+      }],
+      plans: [], courses: [], lessons: [], quizzes: [],
+      students: [], progress: [], attempts: [], requests: []
+    };
+    db.plans.forEach(function (p, i) {
+      rows.plans.push({ id: p.id, name: p.name, price: p.price, days: p.days, note: p.note, position: i });
+    });
+    db.courses.forEach(function (c, i) {
+      rows.courses.push({ id: c.id, title: c.title, tag: c.tag, description: c.desc, quiz_id: c.quizId || null, position: i });
+      c.lessons.forEach(function (l, j) {
+        rows.lessons.push({ id: l.id, course_id: c.id, title: l.title, minutes: l.minutes, free: !!l.free, video: l.video || '', position: j });
+      });
+    });
+    db.quizzes.forEach(function (q) {
+      rows.quizzes.push({ id: q.id, course_id: q.courseId, title: q.title, questions: q.questions });
+    });
+    db.students.forEach(function (s) {
+      rows.students.push({
+        id: s.id, name: s.name, phone: s.phone, password: s.password, grade: s.grade,
+        plan_id: s.planId || null, status: s.status,
+        activated_at: s.activatedAt || null, expires_at: s.expiresAt || null,
+        created_at: s.createdAt || null, last_seen: s.lastSeen || null
+      });
+    });
+    db.progress.forEach(function (p) {
+      rows.progress.push({ id: p.id, student_id: p.studentId, lesson_id: p.lessonId, position: p.position, completed: !!p.completed, updated_at: p.updatedAt });
+    });
+    db.attempts.forEach(function (a) {
+      rows.attempts.push({ id: a.id, student_id: a.studentId, quiz_id: a.quizId, score: a.score, total: a.total, at: a.at });
+    });
+    db.requests.forEach(function (r) {
+      rows.requests.push({
+        id: r.id, student_id: r.studentId, plan_id: r.planId, amount: r.amount,
+        sender_name: r.senderName, ref: r.ref, method: r.method, at: r.at,
+        status: r.status, decided_at: r.decidedAt || null
+      });
+    });
+    return rows;
+  }
+
+  function fromRows(r) {
+    var t = (r.teacher && r.teacher[0]) || null;
+    var db = {
+      v: 1, demo: true, createdAt: Date.now(),
+      teacher: t ? {
+        id: t.id, name: t.name, subject: t.subject, grade: t.grade, headline: t.headline,
+        bio: t.bio, years: t.years, phone: t.phone, password: t.password,
+        vodafone: t.vodafone, instapay: t.instapay, whatsapp: t.whatsapp
+      } : null,
+      plans: (r.plans || []).slice().sort(byPos).map(function (p) {
+        return { id: p.id, name: p.name, price: p.price, days: p.days, note: p.note };
+      }),
+      courses: (r.courses || []).slice().sort(byPos).map(function (c) {
+        return { id: c.id, title: c.title, tag: c.tag, desc: c.description, quizId: c.quiz_id || null, lessons: [] };
+      }),
+      quizzes: (r.quizzes || []).map(function (q) {
+        return { id: q.id, courseId: q.course_id, title: q.title, questions: q.questions || [] };
+      }),
+      students: (r.students || []).map(function (s) {
+        return {
+          id: s.id, name: s.name, phone: s.phone, password: s.password, grade: s.grade,
+          planId: s.plan_id, status: s.status,
+          activatedAt: s.activated_at, expiresAt: s.expires_at,
+          createdAt: s.created_at, lastSeen: s.last_seen
+        };
+      }),
+      progress: (r.progress || []).map(function (p) {
+        return { id: p.id, studentId: p.student_id, lessonId: p.lesson_id, position: p.position, completed: !!p.completed, updatedAt: p.updated_at };
+      }),
+      attempts: (r.attempts || []).map(function (a) {
+        return { id: a.id, studentId: a.student_id, quizId: a.quiz_id, score: a.score, total: a.total, at: a.at };
+      }),
+      requests: (r.requests || []).map(function (q) {
+        return {
+          id: q.id, studentId: q.student_id, planId: q.plan_id, amount: q.amount,
+          senderName: q.sender_name, ref: q.ref, method: q.method, at: q.at,
+          status: q.status, decidedAt: q.decided_at
+        };
+      })
+    };
+    (r.lessons || []).slice().sort(byPos).forEach(function (l) {
+      var c = null, i;
+      for (i = 0; i < db.courses.length; i++) if (db.courses[i].id === l.course_id) c = db.courses[i];
+      if (c) c.lessons.push({ id: l.id, title: l.title, minutes: l.minutes, free: !!l.free, video: l.video });
+    });
+    return db;
+  }
+
+  function fetchAll() {
+    return Promise.all(TABLES.map(function (t) { return rest(t + '?select=*'); })).then(function (list) {
+      var out = {};
+      TABLES.forEach(function (t, i) { out[t] = list[i] || []; });
+      return out;
+    });
+  }
+
+  function snapshot() {
+    var rows = toRows(cache), snap = {};
+    TABLES.forEach(function (t) {
+      snap[t] = {};
+      rows[t].forEach(function (r) { snap[t][r.id] = JSON.stringify(r); });
+    });
+    return snap;
+  }
+
+  function push() {
+    if (!cloudOn() || !cache || !booted) return;
+    var rows = toRows(cache), next = {}, prev = pushed || {}, jobs = [];
+    TABLES.forEach(function (t) {
+      next[t] = {};
+      rows[t].forEach(function (r) { next[t][r.id] = JSON.stringify(r); });
+    });
+    TABLES.forEach(function (t) {
+      var up = rows[t].filter(function (r) { return !prev[t] || prev[t][r.id] !== next[t][r.id]; });
+      var del = Object.keys(prev[t] || {}).filter(function (id) { return !next[t][id]; });
+      if (up.length) {
+        jobs.push(rest(t + '?on_conflict=id', {
+          method: 'POST', body: up, prefer: 'resolution=merge-duplicates,return=minimal'
+        }));
+      }
+      if (del.length) {
+        jobs.push(rest(t + '?id=in.(' + del.join(',') + ')', { method: 'DELETE' }));
+      }
+    });
+    pushed = next;
+    if (!jobs.length) return;
+    Promise.all(jobs).catch(function (e) {
+      console.warn('push to cloud failed, will retry on next change', e);
+      pushed = prev;
+    });
+  }
+
+  function boot() {
+    if (!cloudOn()) { if (!cache) load(); return Promise.resolve(cache); }
+    return fetchAll().then(function (r) {
+      var empty = !(r.teacher && r.teacher.length) && !(r.courses && r.courses.length);
+      if (empty) {
+        cache = seed();
+        persistLocal();
+        pushed = {};
+        booted = true;
+        push();
+      } else {
+        cache = fromRows(r);
+        persistLocal();
+        pushed = snapshot();
+        booted = true;
+      }
+      return cache;
+    }).catch(function (e) {
+      console.warn('cloud boot failed, using local copy', e);
+      if (!cache) load();
+      return cache;
+    });
+  }
+
+  function refresh() {
+    if (!cloudOn() || !cache) return Promise.resolve(false);
+    return fetchAll().then(function (r) {
+      var before = JSON.stringify(cache);
+      var db = fromRows(r);
+      if (JSON.stringify(db) === before) return false;
+      cache = db;
+      persistLocal();
+      pushed = snapshot();
+      return true;
+    }).catch(function () { return false; });
+  }
+
+  function init(cb) {
+    boot().then(function () {
+      cb();
+      if (!cloudOn()) return;
+      setInterval(function () {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        refresh().then(function (changed) { if (changed) cb(); });
+      }, 15000);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden) refresh().then(function (changed) { if (changed) cb(); });
+        });
+      }
+    });
+  }
+
   window.Api = {
     load: load, save: save, reset: reset, seed: seed, reload: reload,
+    init: init, boot: boot, refresh: refresh, cloud: cloudOn, config: CLOUD,
     getSession: getSession, isTeacher: isTeacher,
     logoutTeacher: logoutTeacher,
     currentStudent: currentStudent,
