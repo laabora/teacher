@@ -220,3 +220,16 @@ table.tbl td.actions .btn{margin-inline-start:6px}
 .kpi span{font-size:.8rem;color:var(--muted)}
 .login-shell{max-width:400px;margin:8vh auto;padding:0 16px}
 .creds{background:var(--gold-soft);border:1px solid #f2ddb9;color:#7c3f06;border-radius:12px;padding:12px 14px;font-size:.86rem;margin-bottom:16px}
+
+/* موبايل صغير: تصغير الهيدر وتقصير القائمة */
+@media(max-width:640px){
+  .brand b{font-size:.95rem;white-space:nowrap}
+  .brand small{display:none}
+  .nav{gap:12px;font-size:.86rem}
+  .nav a[href="#/about"],.nav a[href="#/plans"]{display:none}
+  .hero h1{font-size:1.55rem}
+  .hero{padding:22px 18px;border-radius:18px}
+  .wrap{padding:0 14px}
+  .stat b{font-size:1.2rem}
+  table.tbl{min-width:560px}
+}
