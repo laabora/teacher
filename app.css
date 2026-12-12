@@ -233,3 +233,8 @@ table.tbl td.actions .btn{margin-inline-start:6px}
   .stat b{font-size:1.2rem}
   table.tbl{min-width:560px}
 }
+
+/* منع أي جدول من توسيع الصفحة على الموبايل */
+.card,.admin-shell>*,.grid>*{min-width:0}
+.tbl-wrap{max-width:100%}
+.admin-shell>div{overflow:hidden}
