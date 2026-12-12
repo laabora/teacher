@@ -13,6 +13,27 @@
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
     });
   }
+  var DEMO_ALERT = '<div class="alert-demo"><b>نموذج تجريبي</b>متكتبش بيانات حقيقية ومتبعتش أي فلوس. الصفحة دي للعرض بس، وأي اسم أو رقم أو تحويل بتكتبه هنا مالوش أي قيمة.</div>';
+
+  function ackBox() {
+    return '<label class="ack"><input type="checkbox" id="ackDemo" /> <span>فهمت إن ده نموذج تجريبي، ومش هكتب بيانات حقيقية ولا هبعت أي فلوس.</span></label>';
+  }
+
+  function wireAck(btnId) {
+    var ack = document.getElementById('ackDemo');
+    var btn = document.getElementById(btnId);
+    if (!ack || !btn) return;
+    btn.disabled = true;
+    ack.addEventListener('change', function () { btn.disabled = !ack.checked; });
+  }
+
+  function ackChecked() {
+    var ack = document.getElementById('ackDemo');
+    if (ack && ack.checked) return true;
+    alert('لازم تأكد الأول إنك فاهم إن ده نموذج تجريبي.');
+    return false;
+  }
+
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
@@ -369,18 +390,22 @@
 
     var html = '<section class="section"><h1>اشتراك: ' + esc(plan.name) + '</h1>';
     html += '<div class="card" style="max-width:520px">';
+    html += DEMO_ALERT;
     html += '<div class="between" style="margin-bottom:12px"><span>المبلغ المطلوب</span><b style="font-size:1.3rem;color:#0b4f60">' + plan.price + ' ج.م</b></div>';
     html += '<div class="note" style="margin-bottom:14px">حوّل على: <b>فودافون كاش ' + esc(t.vodafone) + '</b> أو <b>إنستاباي ' + esc(t.instapay) + '</b> — أرقام تجريبية للنموذج.</div>';
     html += '<form id="payForm">';
     html += '<div class="field"><label>الاسم اللي حوّلت منه</label><input id="senderName" value="' + esc(s.name) + '" required /></div>';
     html += '<div class="field"><label>طريقة التحويل</label><select id="method"><option>فودافون كاش</option><option>إنستاباي</option><option>تحويل بنكي</option></select></div>';
     html += '<div class="field"><label>رقم عملية التحويل</label><input id="ref" placeholder="مثال: TRX-1234" required /><div class="hint">الرقم اللي بيظهر في رسالة التحويل.</div></div>';
-    html += '<button class="btn primary block" type="submit">أرسل طلب التفعيل</button>';
+    html += ackBox();
+    html += '<button class="btn primary block" type="submit" id="payBtn">أرسل طلب التفعيل</button>';
     html += '</form></div></section>';
     view.innerHTML = html;
 
+    wireAck('payBtn');
     document.getElementById('payForm').addEventListener('submit', function (e) {
       e.preventDefault();
+      if (!ackChecked()) return;
       var res = A.requestPlan(s.id, plan.id, document.getElementById('senderName').value, document.getElementById('ref').value, document.getElementById('method').value);
       if (res.error) { alert(res.error); return; }
       view.innerHTML = '<section class="section"><h1>تم إرسال الطلب</h1><div class="card note">' +
@@ -416,17 +441,20 @@
   function viewSignup() {
     var html = '<section class="section"><div class="form-narrow" style="margin:0 auto">';
     html += '<h1>إنشاء حساب</h1>';
-    html += '<div class="card"><form id="signupForm">';
+    html += '<div class="card">' + DEMO_ALERT + '<form id="signupForm">';
     html += '<div class="field"><label>الاسم بالكامل</label><input id="name" required /></div>';
     html += '<div class="field"><label>رقم الموبايل</label><input id="phone" inputmode="numeric" placeholder="01xxxxxxxxx" required /><div class="hint">هو ده اللي بتدخل بيه، والمدرس بيستخدمه في المتابعة.</div></div>';
     html += '<div class="field"><label>كلمة المرور</label><input id="password" type="password" minlength="6" required /></div>';
     html += '<div class="field"><label>الصف</label><select id="grade"><option>الثالث الثانوي</option><option>الثاني الثانوي</option><option>الأول الثانوي</option></select></div>';
-    html += '<button class="btn primary block" type="submit">سجّل وابدأ</button>';
+    html += ackBox();
+    html += '<button class="btn primary block" type="submit" id="signupBtn">سجّل وابدأ</button>';
     html += '</form><p class="muted" style="margin:14px 0 0;font-size:.88rem">عندك حساب؟ <a href="#/login">دخول</a></p></div>';
     html += '</div></section>';
     view.innerHTML = html;
+    wireAck('signupBtn');
     document.getElementById('signupForm').addEventListener('submit', function (e) {
       e.preventDefault();
+      if (!ackChecked()) return;
       var res = A.signup({
         name: document.getElementById('name').value,
         phone: document.getElementById('phone').value,
@@ -589,5 +617,6 @@
     render();
   }
 
+  view.innerHTML = '<section class="section"><div class="card note">جاري تحميل المنصة…</div></section>';
   A.init(safeRender);
 })();
