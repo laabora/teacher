@@ -752,7 +752,9 @@
 
   function boot() {
     if (!cloudOn()) { if (!cache) load(); return Promise.resolve(cache); }
-    return fetchAll().then(function (r) {
+    var p;
+    try { p = fetchAll(); } catch (e) { p = Promise.reject(e); }
+    return p.then(function (r) {
       var empty = !(r.teacher && r.teacher.length) && !(r.courses && r.courses.length);
       if (empty) {
         cache = seed();
@@ -788,7 +790,9 @@
   }
 
   function init(cb) {
-    boot().then(function () {
+    var started;
+    try { started = boot(); } catch (e) { started = Promise.reject(e); }
+    started.then(function () {
       cb();
       if (!cloudOn()) return;
       setInterval(function () {
@@ -800,6 +804,10 @@
           if (!document.hidden) refresh().then(function (changed) { if (changed) cb(); });
         });
       }
+    }, function () {
+      // لو قاعدة البيانات مش متاحة: نكمل بالنسخة المحلية بدل ما الصفحة تفضل فاضية
+      if (!cache) load();
+      cb();
     });
   }
 
